@@ -52,12 +52,12 @@ def fetch_repo_data(repo: str, token: str | None = None) -> tuple[list[dt.date],
                 if not items:
                     break
                 for item in items:
-                week_start = dt.datetime.fromtimestamp(
-                        item["week"], dt.timezone.utc
-                    ).date()
-                for offset, count in enumerate(item["days"]):
-                        dates.extend([week_start + dt.timedelta(days=offset)] * int(count))
-            page += 1
+                    week_start = dt.datetime.fromtimestamp(
+                            item["week"], dt.timezone.utc
+                        ).date()
+                        for offset, count in enumerate(item["days"]):
+                                dates.extend([week_start + dt.timedelta(days=offset)] * int(count))
+                    page += 1
     owner = repo_data.get("owner")
     avatar_url = owner.get("avatar_url", "") if isinstance(owner, dict) else ""
     return sorted(dates), avatar_url
