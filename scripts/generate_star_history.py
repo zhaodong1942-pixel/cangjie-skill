@@ -20,16 +20,15 @@ from xml.sax.saxutils import escape
 GITHUB_API = "https://api.github.com"
 
 
-def github_get(path: str, token: str) -> object:
-    request = urllib.request.Request(
-        f"{GITHUB_API}{path}",
-        headers={
-            "Accept": "application/vnd.github.star+json",
-            "Authorization": f"Bearer {token}",
-            "User-Agent": "cangjie-skill-star-history",
-            "X-GitHub-Api-Version": "2026-03-10",
-        },
-    )
+def github_get(path: str, token: str | None = None) -> object:
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "cangjie-skill-star-history",
+        "X-GitHub-Api-Version": "2026-03-10",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(f"{GITHUB_API}{path}", headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.load(response)
@@ -38,25 +37,27 @@ def github_get(path: str, token: str) -> object:
         raise RuntimeError(f"GitHub API returned HTTP {exc.code}: {message}") from exc
 
 
-def fetch_repo_data(repo: str, token: str) -> tuple[list[dt.date], str]:
+def fetch_repo_data(repo: str, token: str | None = None) -> tuple[list[dt.date], str]:
     repo_data = github_get(f"/repos/{repo}", token)
-    if not isinstance(repo_data, dict) or not isinstance(repo_data.get("stargazers_count"), int):
+    if not isinstance(repo_data, dict):
         raise RuntimeError("Unexpected response from GitHub's repository API")
-
-    page_count = max(math.ceil(repo_data["stargazers_count"] / 100), 1)
-
-    def fetch_page(page: int) -> object:
-        return github_get(f"/repos/{repo}/stargazers?per_page=100&page={page}", token)
-
-    dates: list[dt.date] = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, page_count)) as executor:
-        pages = executor.map(fetch_page, range(1, page_count + 1))
-
-    for items in pages:
-        if not isinstance(items, list):
-            raise RuntimeError("Unexpected response from GitHub's stargazers API")
-        for item in items:
-            dates.append(dt.datetime.fromisoformat(item["starred_at"].replace("Z", "+00:00")).date())
+        dates: list[dt.date] = []
+        page = 1
+        while page <= 100:
+            items = github_get(
+                f"/repos/{repo}/stargazers/history?per_page=30&page={page}", token
+            )
+            if not isinstance(items, list):
+                raise RuntimeError("Unexpected response from GitHub's stargazers history API")
+                if not items:
+                break
+                for item in items:
+                week_start = dt.datetime.fromtimestamp(
+                        item["week"], dt.timezone.utc
+                    ).date()
+                for offset, count in enumerate(item["days"]):
+                    dates.extend([week_start + dt.timedelta(days=offset)] * int(count))
+            page += 1
     owner = repo_data.get("owner")
     avatar_url = owner.get("avatar_url", "") if isinstance(owner, dict) else ""
     return sorted(dates), avatar_url
@@ -205,8 +206,6 @@ def main() -> None:
     args = parser.parse_args()
 
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if not token:
-        raise SystemExit("Set GITHUB_TOKEN or GH_TOKEN before running this script")
 
     dates, avatar_url = fetch_repo_data(args.repo, token)
     avatar_data_uri = fetch_image_data_uri(avatar_url)
