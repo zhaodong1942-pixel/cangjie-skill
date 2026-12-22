@@ -50,13 +50,13 @@ def fetch_repo_data(repo: str, token: str | None = None) -> tuple[list[dt.date],
             if not isinstance(items, list):
                 raise RuntimeError("Unexpected response from GitHub's stargazers history API")
                 if not items:
-                break
+                    break
                 for item in items:
                 week_start = dt.datetime.fromtimestamp(
                         item["week"], dt.timezone.utc
                     ).date()
                 for offset, count in enumerate(item["days"]):
-                    dates.extend([week_start + dt.timedelta(days=offset)] * int(count))
+                        dates.extend([week_start + dt.timedelta(days=offset)] * int(count))
             page += 1
     owner = repo_data.get("owner")
     avatar_url = owner.get("avatar_url", "") if isinstance(owner, dict) else ""
